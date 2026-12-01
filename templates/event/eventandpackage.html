@@ -17,10 +17,7 @@
         <select name="event_type" onchange="this.form.submit()" class="form-select w-50 mx-auto">
             <option value="">All Events</option>
             {% for type in event_types %}
-                <option value="{{ type.title }}" {% if selected_event == type.title %}selected{% endif %}></option>{{ type.title }}</option>
-                
-    {{ type.title }}
-</option>
+                <option value="{{ type.title }}" {% if selected_event == type.title %}selected{% endif %}>{{ type.title }}</option>
                 {% endfor %}
         </select>
     </form>
@@ -51,10 +48,6 @@
             </div>
         {% endif %}
     {% endfor %}
-
-    {% if not silver_packages.exists and not gold_packages.exists and not diamond_packages.exists %}
-        <p class="text-center mt-5">No packages available for {{ selected_event }}.</p>
-    {% endif %}
 
 {% else %}
     <p class="text-center mt-5">Please select an event type to see packages.</p>

@@ -1,0 +1,11 @@
+{% extends "user/base.html" %}
+{% block content %}
+<div class="card p-4">
+  <h2>{{ package.package_name }}</h2>
+  <p>{{ package.description }}</p>
+  <p><strong>Event type:</strong> {{ package.event_type.title }}</p>
+  <p><strong>Provider:</strong> {{ package.service.company.team_name }}</p>
+  <p><strong>Price:</strong> ₹{{ package.price }}</p>
+  <a class="btn btn-primary" href="{% url 'book-event' package.id %}">Book this package</a>
+</div>
+{% endblock %}

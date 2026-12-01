@@ -1,0 +1,10 @@
+{% extends "artist/base.html" %}
+{% block content %}
+<h4>Booking History</h4>
+{% for title, bookings in history_groups %}
+  <h5 class="mt-4">{{ title }}</h5>
+  {% for booking in bookings %}
+    <div class="booking-card">{{ booking.event_name }} — {{ booking.event_date }} ({{ booking.status }})</div>
+  {% empty %}<p>No {{ title|lower }} bookings.</p>{% endfor %}
+{% endfor %}
+{% endblock %}

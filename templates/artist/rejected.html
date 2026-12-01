@@ -1,0 +1,8 @@
+{% extends "artist/base.html" %}
+{% block content %}
+<div class="card p-4">
+  <h4>Registration not approved</h4>
+  <p>Your artist registration was not approved. Please contact support if you need more information.</p>
+  <a class="btn btn-primary" href="{% url 'artist_profile' %}">Review profile</a>
+</div>
+{% endblock %}

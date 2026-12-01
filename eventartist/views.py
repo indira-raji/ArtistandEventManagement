@@ -5,7 +5,6 @@ from .models import EventCategory,ArtistBooking,EventBooking,Payment,EventPortfo
 from .forms import EventManagementForm
 from .models import EventType, EventService,EventManagement,EventPackage,ArtistPortfolio
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.hashers import check_password, make_password
@@ -15,8 +14,44 @@ from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from decimal import Decimal
 from secrets import compare_digest
+from functools import wraps
+from django.http import HttpResponseNotAllowed
 
 COMMISSION_RATE = Decimal("0.10")
+
+
+def role_required(*roles):
+    """Require one of the custom UserAccount roles stored in the session."""
+    def decorator(view):
+        @wraps(view)
+        def wrapped(request, *args, **kwargs):
+            user_id = request.session.get("user_id")
+            user = UserAccount.objects.filter(id=user_id, usertype__in=roles).first()
+            if not user:
+                messages.error(request, "Please sign in with an authorised account.")
+                return redirect("login")
+            request.account = user
+            return view(request, *args, **kwargs)
+        return wrapped
+    return decorator
+
+
+def admin_required(view):
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated or not request.user.is_superuser:
+            return redirect("login")
+        return view(request, *args, **kwargs)
+    return wrapped
+
+
+def post_required(view):
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        return view(request, *args, **kwargs)
+    return wrapped
 
 def signup(request):
 
@@ -142,6 +177,7 @@ def eventview(request):
 
 
 
+@role_required("event")
 def event_management_register(request):
     user_id = request.session.get('user_id')
     if not user_id:
@@ -239,10 +275,37 @@ def event_packages_view(request):
     return render(request, 'event/eventandpackage.html', context)
 
 def package_detail(request, id):
-    package = EventPackage.objects.get(id=id)
-    return render(request, "event/eventandpackage.html", {"package": package})
+    package = get_object_or_404(EventPackage.objects.select_related("service__company", "event_type"), id=id)
+    return render(request, "event/package_detail.html", {"package": package})
 
 
+@role_required("user")
+def book_event(request, id):
+    package = get_object_or_404(
+        EventPackage.objects.select_related("service__company", "event_type"), id=id
+    )
+    if request.method == "POST":
+        event_date = request.POST.get("event_date")
+        location = request.POST.get("location", "").strip()
+        phone = request.POST.get("phone", "").strip()
+        if not event_date or not location or not phone:
+            messages.error(request, "Phone, date, and location are required.")
+        else:
+            EventBooking.objects.create(
+                user=request.account,
+                customer_phone=phone,
+                company=package.service.company,
+                event_type=package.event_type,
+                event_date=event_date,
+                location=location,
+                amount=package.price,
+            )
+            messages.success(request, "Your event booking request has been sent.")
+            return redirect("user-booking-history")
+    return render(request, "user/book_event.html", {"package": package})
+
+
+@role_required("artist")
 def artist_register(request):
 
     user_id = request.session.get("user_id")
@@ -297,6 +360,7 @@ def artist_register(request):
 
     return render(request, "artist/artist_register.html",{"artist_types": artist_types})
 
+@admin_required
 def admin_dashboard(request):
 
     artist_count = Artist.objects.filter(status="approved").count()
@@ -327,6 +391,7 @@ def admin_dashboard(request):
     }
 
     return render(request,"admin/dashboard.html",context)
+@admin_required
 def admin_artists(request):
 
     pending_artists = Artist.objects.filter(status="pending")
@@ -340,6 +405,8 @@ def admin_artists(request):
 
     return render(request,"admin/artists.html",context)
 
+@admin_required
+@post_required
 def approve_artist(request,id):
 
     artist = Artist.objects.get(id=id)
@@ -349,6 +416,8 @@ def approve_artist(request,id):
     artist.save()
 
     return redirect("admin-artists")
+@admin_required
+@post_required
 def reject_artist(request,id):
 
     artist = Artist.objects.get(id=id)
@@ -359,6 +428,7 @@ def reject_artist(request,id):
 
     return redirect("admin-artists")
 
+@admin_required
 def admin_events(request):
 
     pending_events = EventManagement.objects.filter(status="pending")
@@ -373,6 +443,8 @@ def admin_events(request):
         "rejected_events":rejected_events
 
     })
+@admin_required
+@post_required
 def approve_event(request,id):
 
     event = EventManagement.objects.get(id=id)
@@ -382,6 +454,8 @@ def approve_event(request,id):
     return redirect("admin-events")
 
 
+@admin_required
+@post_required
 def reject_event(request,id):
 
     event = EventManagement.objects.get(id=id)
@@ -389,6 +463,7 @@ def reject_event(request,id):
     event.save()
 
     return redirect("admin-events")
+@admin_required
 def event_details(request, id):
 
     event = EventManagement.objects.get(id=id)
@@ -398,6 +473,7 @@ def event_details(request, id):
     })
 
 
+@admin_required
 def artist_booking_history(request):
 
     bookings = ArtistBooking.objects.select_related("artist","user")
@@ -406,6 +482,7 @@ def artist_booking_history(request):
         "bookings":bookings
     })
 
+@admin_required
 def event_booking_history(request):
 
     bookings = EventBooking.objects.select_related(
@@ -418,6 +495,7 @@ def event_booking_history(request):
         "bookings":bookings
     })
 
+@admin_required
 def admin_revenue(request):
 
     artist_bookings = ArtistBooking.objects.filter(status="confirmed")
@@ -437,7 +515,7 @@ def admin_revenue(request):
     })
 
 
-@login_required
+@admin_required
 def admin_settings(request):
 
     admin = request.user
@@ -460,6 +538,7 @@ def admin_settings(request):
 
 
 
+@role_required("artist")
 def artist_dashboard(request):
 
     user_id = request.session.get("user_id")
@@ -503,6 +582,7 @@ def artist_dashboard(request):
     return render(request, "artist/artist_dashboard.html", context)
 
 
+@role_required("artist")
 def artist_profile(request):
 
     user_id = request.session.get("user_id")
@@ -535,6 +615,7 @@ def artist_profile(request):
     "artist":artist,
     
 })     
+@role_required("artist")
 def upload_portfolio(request):
 
     user_id = request.session.get("user_id")
@@ -563,13 +644,16 @@ def upload_portfolio(request):
     })
     
 
+@role_required("artist")
+@post_required
 def delete_artist_portfolio(request,id):
-
-    portfolio = ArtistPortfolio.objects.get(id=id)
+    artist = get_object_or_404(Artist, user=request.account)
+    portfolio = get_object_or_404(ArtistPortfolio, id=id, artist=artist)
     portfolio.delete()
 
     return redirect("upload_portfolio")
 
+@role_required("artist")
 def artist_bookings(request):
 
     user_id = request.session.get("user_id")
@@ -579,6 +663,8 @@ def artist_bookings(request):
     bookings = ArtistBooking.objects.filter(artist=artist)
 
     return render(request,"artist/bookings.html",{"bookings":bookings})
+@role_required("artist")
+@post_required
 def accept_booking(request,id):
 
     user_id = request.session.get("user_id")
@@ -593,6 +679,8 @@ def accept_booking(request,id):
 
     return redirect("artist_bookings_users")
 
+@role_required("artist")
+@post_required
 def reject_booking(request,id):
 
     user_id = request.session.get("user_id")
@@ -607,6 +695,7 @@ def reject_booking(request,id):
 
     return redirect("artist_bookings_users")
 
+@role_required("artist")
 def artist_payments(request):
 
     user_id = request.session.get("user_id")
@@ -618,6 +707,7 @@ def artist_payments(request):
     return render(request,"artist/payment.html",{"payments":payments})
 
 
+@role_required("artist")
 def booking_history(request):
 
     user_id = request.session.get("user_id")
@@ -647,12 +737,18 @@ def booking_history(request):
     context = {
         "accepted": accepted,
         "rejected": rejected,
-        "completed": completed
+        "completed": completed,
+        "history_groups": [
+            ("Confirmed", accepted),
+            ("Rejected", rejected),
+            ("Completed", completed),
+        ],
     }
 
     return render(request, "artist/booking_history.html", context)
 
 
+@role_required("user")
 def user_dashboard(request):
 
     user_id = request.session.get("user_id")
@@ -692,6 +788,7 @@ def user_dashboard(request):
 
     return render(request,"user/user_dashboard.html",context)
 
+@role_required("user")
 def user_booking_history(request):
 
     user_id = request.session.get("user_id")
@@ -713,6 +810,7 @@ def user_booking_history(request):
     return render(request, "user/history.html", context)
 
 
+@role_required("event")
 def event_dashboard(request):
 
     user_id = request.session.get("user_id")
@@ -722,7 +820,10 @@ def event_dashboard(request):
 
     user = UserAccount.objects.get(id=user_id)
 
-    company = EventManagement.objects.get(user=user)
+    company = EventManagement.objects.filter(user=user).first()
+    if not company:
+        messages.info(request, "Please complete your company registration first.")
+        return redirect("event_register")
 
     bookings = EventBooking.objects.filter(company=company)
 
@@ -752,6 +853,7 @@ def event_dashboard(request):
 
     })
 
+@role_required("event")
 def event_profile(request):
 
     user_id = request.session.get("user_id")
@@ -778,6 +880,7 @@ def event_profile(request):
 
     return render(request,"event/profile.html",{"company":company})
 
+@role_required("event")
 def event_portfolio(request):
 
     user_id = request.session.get("user_id")
@@ -803,14 +906,18 @@ def event_portfolio(request):
         "portfolio":portfolio
     })
 
+@role_required("event")
+@post_required
 def delete_event_portfolio(request,id):
-
-    portfolio = EventPortfolio.objects.get(id=id)
+    company = get_object_or_404(EventManagement, user=request.account)
+    portfolio = get_object_or_404(EventPortfolio, id=id, company=company)
 
     portfolio.delete()
 
     return redirect("event_portfolio")
 
+@role_required("event")
+@post_required
 def add_event(request):
 
     user = UserAccount.objects.get(id=request.session["user_id"])
@@ -841,6 +948,7 @@ def add_event(request):
 
         return redirect("manage_events")
 
+@role_required("event")
 def manage_events(request):
 
     user = UserAccount.objects.get(id=request.session["user_id"])
@@ -858,14 +966,17 @@ def manage_events(request):
 
     })
 
+@role_required("event")
+@post_required
 def delete_event(request,id):
-
-    event = CompanyEvent.objects.get(id=id)
+    company = get_object_or_404(EventManagement, user=request.account)
+    event = get_object_or_404(CompanyEvent, id=id, company=company)
 
     event.delete()
 
     return redirect("manage_events")
 
+@role_required("event")
 def booking_requests(request):
 
     user = UserAccount.objects.get(id=request.session["user_id"])
@@ -878,9 +989,11 @@ def booking_requests(request):
         "bookings":bookings
     })
 
+@role_required("event")
+@post_required
 def approve_booking(request,id):
-
-    booking = EventBooking.objects.get(id=id)
+    company = get_object_or_404(EventManagement, user=request.account)
+    booking = get_object_or_404(EventBooking, id=id, company=company)
 
     booking.status="confirmed"
 
@@ -888,9 +1001,11 @@ def approve_booking(request,id):
 
     return redirect("booking_requests")
 
+@role_required("event")
+@post_required
 def reject_booking(request,id):
-
-    booking = EventBooking.objects.get(id=id)
+    company = get_object_or_404(EventManagement, user=request.account)
+    booking = get_object_or_404(EventBooking, id=id, company=company)
 
     booking.status="rejected"
 
@@ -899,6 +1014,7 @@ def reject_booking(request,id):
     return redirect("booking_requests")
 
 
+@role_required("event")
 def my_bookings(request):
 
     user = UserAccount.objects.get(id=request.session["user_id"])
@@ -915,6 +1031,7 @@ def my_bookings(request):
 
     })
 
+@role_required("event")
 def event_payments(request):
 
     user = UserAccount.objects.get(id=request.session["user_id"])
@@ -934,6 +1051,7 @@ def event_payments(request):
         "total":total
 
     })
+@role_required("user")
 def user_payments(request):
 
     user_id = request.session.get("user_id")
@@ -956,6 +1074,7 @@ def user_payments(request):
     }
 
     return render(request,"user/payments.html",context)
+@role_required("user")
 def user_profile(request):
 
 
@@ -1011,6 +1130,7 @@ def artist_by_type(request, type):
     }
 
     return render(request, "home/artistlist.html", context)
+@role_required("user")
 def book_artist(request, id):
 
     artist = get_object_or_404(Artist, id=id)
@@ -1024,10 +1144,8 @@ def book_artist(request, id):
         location = request.POST.get("location")
         amount = request.POST.get("amount")
 
-        user_id = request.session.get("user_id")
-
         ArtistBooking.objects.create(
-            user_id=user_id,
+            user=request.account,
             artist=artist,
             customer_phone=phone,
             event_name=event_name,

@@ -23,9 +23,10 @@
 
 <img src="{{ item.image.url }}" class="img-fluid">
 
-<a href="{% url 'delete_portfolio' item.id %}" class="btn btn-danger btn-sm mt-2">
-Remove
-</a>
+<form method="post" action="{% url 'delete_portfolio' item.id %}">
+{% csrf_token %}
+<button type="submit" class="btn btn-danger btn-sm mt-2">Remove</button>
+</form>
 
 </div>
 

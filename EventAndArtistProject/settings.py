@@ -325,6 +325,11 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 
+# Project-level assets live alongside this settings module's parent directory.
+# Without this, collectstatic only sees Django admin assets and templates that
+# use CSS/images from ``static/`` fail when ManifestStaticFilesStorage is used.
+STATICFILES_DIRS = [BASE_DIR / "static"]
+
 # IMPORTANT FOR RENDER
 STATIC_ROOT = BASE_DIR / "staticfiles"
 

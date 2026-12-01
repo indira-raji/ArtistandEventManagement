@@ -20,13 +20,15 @@
 
 {% if booking.status == "pending" %}
 
-<a href="{% url 'accept_booking' booking.id %}" class="btn btn-success btn-sm">
-Accept
-</a>
+<form method="post" action="{% url 'accept_booking' booking.id %}" class="d-inline">
+{% csrf_token %}
+<button type="submit" class="btn btn-success btn-sm">Accept</button>
+</form>
 
-<a href="{% url 'reject_booking' booking.id %}" class="btn btn-danger btn-sm">
-Reject
-</a>
+<form method="post" action="{% url 'reject_booking' booking.id %}" class="d-inline">
+{% csrf_token %}
+<button type="submit" class="btn btn-danger btn-sm">Reject</button>
+</form>
 
 {% endif %}
 
