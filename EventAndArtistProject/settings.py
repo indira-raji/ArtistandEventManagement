@@ -252,10 +252,10 @@ WSGI_APPLICATION = "EventAndArtistProject.wsgi.application"
 # Local development:
 #     SQLite
 #
-# Render:
-#     PostgreSQL using DATABASE_URL
+# Production:
+#     PostgreSQL using DATABASE_URL or Supabase's Vercel integration variable.
 
-DATABASE_URL = os.environ.get("DATABASE_URL")
+DATABASE_URL = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
 
 if DATABASE_URL:
     DATABASES = {
