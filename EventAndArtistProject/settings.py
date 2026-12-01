@@ -369,9 +369,10 @@ STORAGES = {
 # LOGIN
 # --------------------------------------------------
 
-from django.urls import reverse_lazy
-
-LOGIN_URL = reverse_lazy("login")
+# Keep this a literal path. Vercel reads and JSON-serializes settings before
+# Django's application registry has loaded; reverse_lazy() would resolve URLs
+# too early during that discovery step.
+LOGIN_URL = "/"
 
 
 # --------------------------------------------------
